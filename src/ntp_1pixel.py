@@ -1,3 +1,5 @@
+#Run next token prediction on just one pixel coordinate timeserie.
+
 from tifffile import imread
 import numpy as np
 from reservoirpy.nodes import Reservoir, Ridge
@@ -19,28 +21,39 @@ z = 761 #Number of slices
 train = 200 #Test runs
 
 #Split up the train and test then normalize them separately.
-
+training = volume[:train]
+testing = volume[train:]
 
 #Reshaping it by normalizing from u16int to a float64, then reshaping it to be from -1 to 1.
-timeserie = volume[:, y, x].astype(np.float64)
-timeserie = (timeserie - timeserie.mean()) / (timeserie.std() + 1e-12)
-timeserie = timeserie.reshape(-1, 1)
+training_timeserie = training[:, y, x].astype(np.float64)
+training_timeserie = (training_timeserie - training_timeserie.mean()) / (training_timeserie.std() + 1e-12)
+training_timeserie = training_timeserie.reshape(-1, 1)
+
+testing_timeserie = testing[:, y, x].astype(np.float64)
+testing_timeserie = (testing_timeserie - testing_timeserie.mean()) / (testing_timeserie.std() + 1e-12)
+testing_timeserie = testing_timeserie.reshape(-1, 1)
 
 #Next token prediction, resetting before testing, then testing data
-model.fit(timeserie[:train-1], timeserie[1:train], warmup=10)
+model.fit(training_timeserie[:train-1], training_timeserie[1:train], warmup=10)
 model.reset()
-pred = model.run(timeserie[train:-1])
+pred = model.run(testing_timeserie)
 
 #Interesting idea; Give model 1st pixel, get prediction, then feed it back in (Generative)
+
+#Finding error between the predicted value and the actual value
+abs_error = np.abs(testing_timeserie[:] - pred[:])
 
 #Plotting relevant data
 plt.figure(figsize=(10, 5))
 plt.plot(pred, color="red", label='Pred', alpha=0.8)
-plt.plot(timeserie[train:-1], color="blue", label='True', alpha=0.2)
+plt.plot(testing_timeserie[:], color="blue", label='True', alpha=0.2)
+plt.plot(abs_error, color="black", label='Abs Error')
+plt.axhline(y=0, color='black', linestyle='--', linewidth=1)
 plt.xlabel(f'Pixel coordinate ({x}, {y}) at a timestep')
 plt.ylabel(f'Pixel intensity value')
 plt.legend()
 plt.show()
+
 
 
 #To reset reservoir to make each independent:

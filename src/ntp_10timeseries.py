@@ -1,3 +1,5 @@
+#Gets 10 hand selected points in the image coordinate system, train on the timeseries of the pixels at that coordinate and run a test on a new point.
+
 from tifffile import imread
 import numpy as np
 from reservoirpy.nodes import Reservoir, Ridge
@@ -12,31 +14,38 @@ model = reservoir >> readout
 
 volume = imread(tif)
 
-x = 141 #X Coord for pixel
-y = 176 #Y Coord for pixel
-z = 761 #Number of slices
-
-train = 200 #Test runs
+pixels = [(141,176), (219, 174), (161, 427), (326, 407), (391, 231), (631, 503), (745, 386), (566, 694), (142, 686), (419, 766)]
 
 #Reshaping it by normalizing from u16int to a float64, then reshaping it to be from -1 to 1.
+for pixel in pixels:
+    y = pixel[1]
+    x = pixel[0]
+    timeserie = volume[:, y, x].astype(np.float64)
+    timeserie = (timeserie - timeserie.mean()) / (timeserie.std() + 1e-12)
+    timeserie = timeserie.reshape(-1, 1)
+
+    #Next token prediction, resetting before testing, then testing dat
+    model.fit(timeserie[:-1], timeserie[1:], warmup=10)
+    model.reset()
+
+x, y = (170, 662)
+
 timeserie = volume[:, y, x].astype(np.float64)
 timeserie = (timeserie - timeserie.mean()) / (timeserie.std() + 1e-12)
 timeserie = timeserie.reshape(-1, 1)
 
-#Next token prediction, resetting before testing, then testing dat
-model.fit(timeserie[:train-1], timeserie[1:train], warmup=10)
-model.reset()
-pred = model.run(timeserie[train:-1])
+pred = model.run(timeserie[:])
+
+#Finding error between the predicted value and the actual value
 
 #Plotting relevant data
 plt.figure(figsize=(10, 5))
 plt.plot(pred, color="red", label='Pred', alpha=0.8)
-plt.plot(timeserie[train:-1], color="blue", label='True', alpha=0.2)
+plt.plot(timeserie[:-1], color="blue", label='True', alpha=0.2)
 plt.xlabel(f'Pixel coordinate ({x}, {y}) at a timestep')
 plt.ylabel(f'Pixel intensity value')
 plt.legend()
 plt.show()
-
 
 #To reset reservoir to make each independent:
 #reservoir.reset()
